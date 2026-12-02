@@ -6,7 +6,7 @@ Audio mastering MCP server and standalone studio web interface.
 
 - **Runtime:** Node.js (Express UI server + MCP server), ffmpeg / ffprobe binaries in `ffmpeg/`
 - **UI Dashboard:** `npm run ui` (Express server on port 3000, `ui-server.js`)
-- **MCP Server:** `node index.js` (provides tools `master_audio`, `analyze_audio`, `sequence_album`, `mix_stems`, `upscale_cover_art`, `list_mastering_presets`)
+- **MCP Server:** `node index.js` (provides tools `master_audio`, `analyze_audio`, `sequence_album`, `mix_stems`, `upscale_cover_art`, `list_mastering_presets`, `generate_guitar_sheet`)
 - **Tests:** `npm test` (vitest)
 
 ## Test & Build Discipline
