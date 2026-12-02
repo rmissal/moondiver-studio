@@ -271,6 +271,23 @@
               <div>
                 <h3 class="text-xl font-black uppercase tracking-widest text-amber-300">Live Chords</h3>
                 <p class="text-sm text-gray-400 font-medium mt-1" x-text="getActiveTrack().name"></p>
+                <div class="flex items-center gap-2 mt-2.5">
+                  <button
+                    @click="chordsModalTab = 'timeline'"
+                    class="px-3 py-1 rounded-lg text-xs font-bold transition border"
+                    :class="chordsModalTab === 'timeline' ? 'bg-amber-600 text-white border-amber-400 shadow' : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-white'"
+                  >
+                    🎸 Live Timeline
+                  </button>
+                  <button
+                    @click="openGuitarSheetTab(getActiveTrack())"
+                    class="px-3 py-1 rounded-lg text-xs font-bold transition border flex items-center gap-1.5"
+                    :class="chordsModalTab === 'sheet' ? 'bg-cyan-600 text-white border-cyan-400 shadow' : 'bg-gray-800 text-cyan-300 border-gray-700 hover:border-cyan-500/60 hover:text-white'"
+                    title="Auto-transcribe lyrics (Whisper) + align chords into a printable Markdown guitar sheet"
+                  >
+                    <span>📄 Guitar Sheet (.md)</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -278,7 +295,8 @@
               <div class="flex flex-col">
                 <label class="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-2">Capo Transpose</label>
                 <select
-                  x-model="getActiveTrack().capo"
+                  x-model.number="getActiveTrack().capo"
+                  @change="if (chordsModalTab === 'sheet') generateGuitarSheetForTrack(getActiveTrack(), false)"
                   class="bg-[#111827] border-2 border-gray-600 hover:border-amber-500 rounded-lg text-base text-amber-300 px-4 py-2 focus:border-amber-500 outline-none font-bold transition"
                 >
                   <option :value="0">0 (Open)</option>
@@ -319,7 +337,7 @@
           </div>
 
           <!-- Full Song Structure Timeline -->
-          <div class="flex-1 overflow-y-auto pr-4 custom-scrollbar">
+          <div x-show="chordsModalTab === 'timeline'" class="flex-1 overflow-y-auto pr-4 custom-scrollbar">
             <div class="flex flex-wrap gap-3 sm:gap-4 content-start">
               <template x-for="(segment, idx) in getActiveTrack().chords" :key="idx">
                 <div
@@ -355,6 +373,161 @@
                 </div>
               </template>
             </div>
+          </div>
+
+          <!-- Printable Guitar Sheet (.md) Tab -->
+          <div x-show="chordsModalTab === 'sheet'" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+            <!-- Toolbar -->
+            <div
+              class="flex flex-wrap items-center justify-between gap-3 mb-3 bg-gray-900/80 border border-gray-800 rounded-xl p-3"
+            >
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Layout:</span>
+                <button
+                  @click="guitarSheetFormat = 'chords_over_lyrics'; generateGuitarSheetForTrack(getActiveTrack(), false)"
+                  class="px-2.5 py-1 rounded-lg text-xs font-bold border transition"
+                  :class="guitarSheetFormat === 'chords_over_lyrics' ? 'bg-cyan-600 text-white border-cyan-400' : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-white'"
+                >
+                  Chords Over Lyrics
+                </button>
+                <button
+                  @click="guitarSheetFormat = 'chordpro'; generateGuitarSheetForTrack(getActiveTrack(), false)"
+                  class="px-2.5 py-1 rounded-lg text-xs font-bold border transition"
+                  :class="guitarSheetFormat === 'chordpro' ? 'bg-cyan-600 text-white border-cyan-400' : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-white'"
+                >
+                  ChordPro [Am]
+                </button>
+                <div class="w-[1px] h-5 bg-gray-700 mx-1"></div>
+                <button
+                  @click="guitarSheetSimplify = !guitarSheetSimplify; generateGuitarSheetForTrack(getActiveTrack(), false)"
+                  class="px-2.5 py-1 rounded-lg text-xs font-bold border transition"
+                  :class="guitarSheetSimplify ? 'bg-emerald-600 text-white border-emerald-400' : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-white'"
+                  title="Simplify chord extensions (sus4/add9/maj7) into easy open guitar triads"
+                >
+                  <span x-text="guitarSheetSimplify ? '🎸 Easy Guitar Chords' : '🎹 Full Jazz Chords'"></span>
+                </button>
+                <button
+                  @click="generateGuitarSheetForTrack(getActiveTrack(), false, true)"
+                  :disabled="guitarSheetLoading"
+                  class="px-2.5 py-1 rounded-lg text-xs font-bold bg-gray-800 hover:bg-amber-700 text-amber-300 border border-amber-500/40 transition disabled:opacity-40"
+                  title="Snap Capo dropdown to the easiest playable fret (0-7)"
+                >
+                  🎯 Auto Capo
+                </button>
+                <button
+                  @click="showCustomLyricsBox = !showCustomLyricsBox"
+                  class="px-2.5 py-1 rounded-lg text-xs font-bold border transition"
+                  :class="showCustomLyricsBox || (getActiveTrack().customLyrics && getActiveTrack().customLyrics.trim()) ? 'bg-purple-600 text-white border-purple-400' : 'bg-gray-800 text-purple-300 border-gray-700 hover:border-purple-500/50'"
+                  title="Optional: Paste original Suno lyrics (with [Verse]/[Chorus] labels) to snap exact text onto chord timestamps"
+                >
+                  ✍️ Suno Lyrics
+                </button>
+                <button
+                  @click="generateGuitarSheetForTrack(getActiveTrack(), true)"
+                  :disabled="guitarSheetLoading"
+                  class="px-2.5 py-1 rounded-lg text-xs font-bold bg-gray-800 hover:bg-gray-700 text-amber-300 border border-gray-700 transition disabled:opacity-40"
+                  title="Force fresh Whisper large-v3-turbo transcription & chord detection"
+                >
+                  🔄 Re-Transcribe
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2 flex-wrap" x-show="getActiveTrack().guitarSheet">
+                <button
+                  @click="copyGuitarSheetMarkdown(getActiveTrack())"
+                  class="px-3 py-1 rounded-lg text-xs font-bold bg-gray-800 hover:bg-cyan-700 text-cyan-200 border border-cyan-500/40 transition"
+                >
+                  <span x-text="guitarSheetCopied ? '✔ Copied!' : '📋 Copy .md'"></span>
+                </button>
+                <button
+                  @click="downloadGuitarSheetMarkdown(getActiveTrack())"
+                  class="px-3 py-1 rounded-lg text-xs font-bold bg-cyan-600 hover:bg-cyan-500 text-white shadow transition"
+                >
+                  ⬇️ Download .md
+                </button>
+                <button
+                  @click="printGuitarSheet(getActiveTrack())"
+                  class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow transition"
+                >
+                  🖨️ Print
+                </button>
+              </div>
+            </div>
+
+            <!-- Optional Paste Original Suno Lyrics Drawer -->
+            <template x-if="showCustomLyricsBox">
+              <div class="mb-3 bg-gray-900/90 border border-purple-500/40 rounded-xl p-3 flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-purple-300"
+                    >✍️ Optional: Original Suno Lyrics (inkl. [Verse] / [Chorus])</span
+                  >
+                  <div class="flex items-center gap-2">
+                    <button
+                      @click="getActiveTrack().customLyrics = ''; generateGuitarSheetForTrack(getActiveTrack(), false)"
+                      class="text-[11px] text-gray-400 hover:text-white px-2 py-0.5 rounded bg-gray-800"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      @click="generateGuitarSheetForTrack(getActiveTrack(), false); showCustomLyricsBox = false"
+                      class="text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white px-3 py-1 rounded-lg shadow transition"
+                    >
+                      ✔ Align &amp; Apply Lyrics
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  x-model="getActiveTrack().customLyrics"
+                  rows="5"
+                  placeholder="[Verse 1]&#10;Glanz auf der Spree...&#10;&#10;[Chorus]&#10;Dezemberlicht..."
+                  class="w-full bg-[#050810] border border-gray-700 focus:border-purple-400 rounded-lg p-2.5 text-xs font-mono text-gray-200 outline-none resize-y"
+                ></textarea>
+              </div>
+            </template>
+
+            <!-- Loading Indicator -->
+            <template x-if="guitarSheetLoading">
+              <div class="flex-1 flex flex-col items-center justify-center gap-3 py-12 text-cyan-300">
+                <svg
+                  class="animate-spin h-8 w-8 text-cyan-400"
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                >
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path
+                    class="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                  ></path>
+                </svg>
+                <span class="text-sm font-bold">Transcribing lyrics (Whisper GPU) &amp; aligning chords...</span>
+                <span class="text-xs text-gray-400"
+                  >First run per track takes ~5–15s; Capo &amp; layout switches are instant afterwards.</span
+                >
+              </div>
+            </template>
+
+            <!-- Markdown Sheet Preview -->
+            <template x-if="!guitarSheetLoading && getActiveTrack().guitarSheet">
+              <div class="flex-1 flex flex-col min-h-0">
+                <div class="flex items-center justify-between text-[11px] text-gray-400 mb-2 px-1">
+                  <span
+                    class="font-mono truncate"
+                    :title="getActiveTrack().guitarSheet.markdownPath"
+                    x-text="'Saved: ' + getActiveTrack().guitarSheet.markdownPath"
+                  ></span>
+                  <span
+                    class="shrink-0 ml-2 text-cyan-400 font-semibold"
+                    x-text="(getActiveTrack().guitarSheet.detectedLanguage || '').toUpperCase() + (getActiveTrack().guitarSheet.usedVocalStem ? ' • Vocal Stem' : ' • Full Mix')"
+                  ></span>
+                </div>
+                <pre
+                  class="flex-1 overflow-auto bg-[#050810] border border-gray-800 rounded-xl p-5 text-xs sm:text-sm font-mono text-gray-100 leading-relaxed whitespace-pre custom-scrollbar select-all"
+                  x-text="getActiveTrack().guitarSheet.markdown"
+                ></pre>
+              </div>
+            </template>
           </div>
 
           <div class="mt-6 text-center">
@@ -638,6 +811,206 @@
               </div>
             </div>
           </template>
+        </div>
+      </div>
+    </template>
+
+    <!-- ALBUM SEQUENCING & PINNED POSITIONS MODAL -->
+    <template x-if="showSequenceModal">
+      <div
+        class="fixed inset-0 z-[125] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+        @click.self="showSequenceModal = false"
+      >
+        <div
+          class="bg-gray-900 border border-emerald-500/50 rounded-2xl shadow-2xl max-w-3xl w-full p-6 text-gray-100 max-h-[90vh] flex flex-col"
+        >
+          <!-- Modal Header -->
+          <div class="flex items-start justify-between border-b border-gray-800 pb-4 mb-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <span
+                  class="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-900/60 text-emerald-300 rounded-full border border-emerald-500/40"
+                  >Step 5 · Album Sequencing &amp; Tagging</span
+                >
+                <span
+                  class="px-2.5 py-0.5 text-[10px] font-mono bg-gray-800 text-cyan-300 rounded-full border border-gray-700"
+                  x-text="tracks.length + ' Tracks'"
+                ></span>
+              </div>
+              <h3 class="text-xl font-black text-white mt-1.5">Album Sequencing &amp; Track Pinning</h3>
+              <p class="text-xs text-gray-400 mt-0.5">
+                Select the dramatic arc model and optionally pin specific tracks to fixed positions. All tracks set to
+                <span class="text-emerald-300 font-semibold">Auto</span> will be arranged along the dramatic tension
+                curve.
+              </p>
+            </div>
+            <button
+              @click="showSequenceModal = false"
+              class="text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-lg p-2 transition"
+              title="Close"
+            >
+              ✕
+            </button>
+          </div>
+
+          <!-- Dramaturgy & Metadata Settings -->
+          <div
+            class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 bg-gray-800/60 p-3.5 rounded-xl border border-gray-700/70"
+          >
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-emerald-300 mb-1">
+                Dramatic Arc Model
+              </label>
+              <select
+                x-model="sequenceArcModel"
+                class="w-full bg-gray-900 border border-gray-700 focus:border-emerald-500 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none"
+              >
+                <option value="cinematic_journey">Cinematic Journey (Default)</option>
+                <option value="classic_3_act">Classic 3-Act Structure</option>
+                <option value="meditation_descent">Meditation Descent (Calm Down)</option>
+                <option value="energy_wave">Energy Wave (Dynamic Flow)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-1">
+                Artist / Album Artist
+              </label>
+              <input
+                type="text"
+                x-model="sequenceArtist"
+                placeholder="SinnTaucher"
+                class="w-full bg-gray-900 border border-gray-700 focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none"
+              />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-purple-300 mb-1">
+                Release Year
+              </label>
+              <input
+                type="text"
+                x-model="sequenceYear"
+                placeholder="2026"
+                class="w-full bg-gray-900 border border-gray-700 focus:border-purple-500 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none"
+              />
+            </div>
+          </div>
+
+          <!-- Pin Controls Header -->
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-gray-300">
+                📌 Track Positions (Optional Pinning)
+              </span>
+              <span
+                class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 font-mono"
+                x-text="Object.values(sequencePinMap).filter(Boolean).length + ' Pinned / ' + (tracks.length - Object.values(sequencePinMap).filter(Boolean).length) + ' Auto'"
+              ></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="pinCurrentSequenceOrder()"
+                class="text-[11px] px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-cyan-300 border border-gray-700 transition"
+                title="Pin all tracks to their currently assigned filename track numbers"
+              >
+                📌 Load Current Order
+              </button>
+              <button
+                type="button"
+                @click="resetSequencePins()"
+                class="text-[11px] px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 transition"
+                title="Reset all tracks back to Auto"
+              >
+                🔄 Reset All to Auto
+              </button>
+            </div>
+          </div>
+
+          <!-- Scrollable Track List -->
+          <div class="overflow-y-auto flex-1 pr-1 space-y-2 border border-gray-800 rounded-xl p-3 bg-gray-950/60">
+            <template x-for="track in getSortedTracksForSequenceModal()" :key="track.name">
+              <div
+                class="flex items-center justify-between gap-3 p-2.5 rounded-xl border transition"
+                :class="sequencePinMap[track.name] ? 'bg-emerald-950/30 border-emerald-500/50' : 'bg-gray-900/80 border-gray-800 hover:border-gray-700'"
+              >
+                <div class="flex items-center gap-3 min-w-0">
+                  <!-- Current Track Number Badge if present -->
+                  <span
+                    class="w-12 text-center py-1 rounded-lg text-[11px] font-mono font-bold shrink-0 border"
+                    :class="sequencePinMap[track.name] ? 'bg-emerald-600 text-white border-emerald-400 shadow' : 'bg-gray-800 text-gray-400 border-gray-700'"
+                    x-text="sequencePinMap[track.name] ? ('📌 #' + String(sequencePinMap[track.name]).padStart(2, '0')) : (getTrackCurrentNumber(track) ? ('Cur #' + String(getTrackCurrentNumber(track)).padStart(2, '0')) : 'Auto')"
+                  ></span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold text-white truncate" x-text="track.name"></div>
+                    <div class="text-[11px] text-gray-400 flex items-center gap-2">
+                      <span
+                        x-text="track.masterStats?.genre || track.masterStats?.presetName || track.rawAnalysis?.autoDetectedGenre?.genreName || 'Studio Master'"
+                      ></span>
+                      <template x-if="track.rawAnalysis?.durationSeconds">
+                        <span
+                          class="text-gray-500 font-mono"
+                          x-text="'· ' + formatTime(track.rawAnalysis.durationSeconds)"
+                        ></span>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Position Selector Dropdown -->
+                <div class="flex items-center gap-2 shrink-0">
+                  <select
+                    :value="sequencePinMap[track.name] || ''"
+                    @change="setTrackSequencePin(track.name, $event.target.value)"
+                    class="bg-gray-800 border rounded-lg px-3 py-1.5 text-xs font-semibold outline-none transition cursor-pointer"
+                    :class="sequencePinMap[track.name] ? 'border-emerald-400 text-emerald-300 bg-emerald-950/60' : 'border-gray-700 text-gray-300 hover:border-gray-600'"
+                  >
+                    <option value="">⚡ Auto (Dramatic Arc)</option>
+                    <template x-for="pos in tracks.length" :key="pos">
+                      <option
+                        :value="String(pos)"
+                        :selected="String(sequencePinMap[track.name] || '') === String(pos)"
+                        x-text="'Position #' + String(pos).padStart(2, '0') + (pos === 1 ? ' (Opener)' : (pos === tracks.length ? ' (Closer)' : '')) + (getTrackPinnedAtPosition(pos, track.name) ? ' — [' + getTrackPinnedAtPosition(pos, track.name) + ']' : '')"
+                      ></option>
+                    </template>
+                  </select>
+                  <template x-if="sequencePinMap[track.name]">
+                    <button
+                      type="button"
+                      @click="setTrackSequencePin(track.name, '')"
+                      class="text-gray-400 hover:text-red-400 px-1.5 py-1 text-xs"
+                      title="Unpin track (reset to Auto)"
+                    >
+                      ✕
+                    </button>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- Modal Footer -->
+          <div class="flex items-center justify-between pt-4 mt-4 border-t border-gray-800">
+            <div class="text-[11px] text-gray-400">
+              Target Folder: <span class="text-cyan-300 font-mono" x-text="outputFolder"></span>
+            </div>
+            <div class="flex items-center gap-3">
+              <button
+                type="button"
+                @click="showSequenceModal = false"
+                class="px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                @click="executeSequenceFromModal()"
+                :disabled="loading"
+                class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold px-5 py-2 rounded-xl text-xs sm:text-sm shadow-lg shadow-emerald-600/20 transition flex items-center gap-2 disabled:opacity-40"
+              >
+                <span>✨ Run Sequence &amp; Write Metadata</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </template>
@@ -2308,6 +2681,105 @@
             }
           },
 
+          chordsModalTab: 'timeline',
+          guitarSheetLoading: false,
+          guitarSheetFormat: 'chords_over_lyrics',
+          guitarSheetSimplify: true,
+          showCustomLyricsBox: false,
+          guitarSheetCopied: false,
+
+          async openGuitarSheetTab(track) {
+            this.chordsModalTab = 'sheet';
+            if (!track) return;
+            await this.generateGuitarSheetForTrack(track, false, !track.guitarSheet);
+          },
+
+          async generateGuitarSheetForTrack(track, forceRefresh = false, useAutoCapo = false) {
+            if (!track) return;
+            const targetFile = track.masteredFile || track.fullPath;
+            if (!targetFile) return;
+            this.guitarSheetLoading = true;
+            const capoPayload = useAutoCapo ? undefined : Number(track.capo || 0);
+            this.log(
+              `Generating ${this.guitarSheetSimplify ? 'Easy Guitar' : 'Full'} Chord + Lyrics sheet (.md) for ${track.name} (${useAutoCapo ? 'Auto Capo' : 'Capo ' + capoPayload})...`,
+              'info'
+            );
+            try {
+              const res = await fetch('/api/guitar-sheet', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  targetFile,
+                  capo: capoPayload,
+                  simplifyChords: this.guitarSheetSimplify,
+                  customLyrics: track.customLyrics || '',
+                  format: this.guitarSheetFormat,
+                  title: track.name,
+                  forceRefresh
+                })
+              });
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || 'Server Error');
+              track.guitarSheet = data;
+              if (useAutoCapo && data.capo !== undefined) {
+                track.capo = data.capo;
+              }
+              this.log(
+                `📄 Guitar sheet saved: ${data.markdownPath} (Capo ${data.capo}, ${data.openChordPercent}% open, ${data.chordsUsed?.length || 0} chords)`,
+                'success'
+              );
+            } catch (e) {
+              this.log(`Guitar sheet generation failed: ${e.message}`, 'error');
+            } finally {
+              this.guitarSheetLoading = false;
+            }
+          },
+
+          async copyGuitarSheetMarkdown(track) {
+            if (!track?.guitarSheet?.markdown) return;
+            try {
+              await navigator.clipboard.writeText(track.guitarSheet.markdown);
+              this.guitarSheetCopied = true;
+              setTimeout(() => {
+                this.guitarSheetCopied = false;
+              }, 2000);
+            } catch (e) {
+              this.log('Clipboard copy failed: ' + e.message, 'error');
+            }
+          },
+
+          downloadGuitarSheetMarkdown(track) {
+            if (!track?.guitarSheet?.markdown) return;
+            const blob = new Blob([track.guitarSheet.markdown], { type: 'text/markdown;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${track.name}.guitar.md`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+          },
+
+          printGuitarSheet(track) {
+            if (!track?.guitarSheet?.markdown) return;
+            const win = window.open('', '_blank', 'width=900,height=1000');
+            if (!win) return;
+            const escaped = track.guitarSheet.markdown
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;');
+            win.document.write(`<!doctype html><html><head><title>${track.name} — Guitar Sheet</title>
+              <style>
+                body { font-family: 'Consolas', 'Courier New', monospace; color: #111; margin: 24px; line-height: 1.45; }
+                pre { white-space: pre-wrap; font-size: 13px; margin: 0; }
+                @media print { body { margin: 12mm; } }
+              </style></head><body><pre>${escaped}</pre></body></html>`);
+            win.document.close();
+            win.focus();
+            setTimeout(() => win.print(), 200);
+          },
+
           async detectChords(track) {
             const targetFile = track.masteredFile || track.fullPath;
             if (!targetFile) return;
@@ -2698,7 +3170,8 @@
                   capo: prevTrack?.capo || 0,
                   deharshData: prevTrack?.deharshData || null,
                   deharshPreviewFile: t.deharshPreviewFile || prevTrack?.deharshPreviewFile || null,
-                  deharshApplied: t.deharshApplied || prevTrack?.deharshApplied || false
+                  deharshApplied: t.deharshApplied || prevTrack?.deharshApplied || false,
+                  guitarSheet: prevTrack?.guitarSheet || null
                 };
               });
 
@@ -3078,23 +3551,124 @@
             }
           },
 
-          async runGlobalSequence() {
+          showSequenceModal: false,
+          sequenceArcModel: 'cinematic_journey',
+          sequenceArtist: 'SinnTaucher',
+          sequenceYear: '2026',
+          sequencePinMap: {},
+
+          getTrackCurrentNumber(track) {
+            if (!track || !track.masteredFile) return null;
+            const fileName = track.masteredFile.split(/[\\/]/).pop() || '';
+            const m = fileName.match(/^(\d+)\s*[-_]/);
+            return m ? parseInt(m[1], 10) : null;
+          },
+
+          getSortedTracksForSequenceModal() {
+            return [...this.tracks].sort((a, b) => {
+              const numA = this.getTrackCurrentNumber(a);
+              const numB = this.getTrackCurrentNumber(b);
+              if (numA !== null && numB !== null) return numA - numB;
+              if (numA !== null) return -1;
+              if (numB !== null) return 1;
+              return a.name.localeCompare(b.name);
+            });
+          },
+
+          getTrackPinnedAtPosition(pos, excludeTrackName) {
+            const pStr = String(pos);
+            for (const [tName, pinnedPos] of Object.entries(this.sequencePinMap)) {
+              if (tName !== excludeTrackName && String(pinnedPos) === pStr) {
+                return tName;
+              }
+            }
+            return null;
+          },
+
+          setTrackSequencePin(trackName, newPosValue) {
+            const nextMap = { ...this.sequencePinMap };
+            const prevPos = nextMap[trackName] || '';
+            if (!newPosValue) {
+              delete nextMap[trackName];
+            } else {
+              // If another track already holds this position, swap or clear it
+              for (const [otherTrack, otherPos] of Object.entries(nextMap)) {
+                if (otherTrack !== trackName && String(otherPos) === String(newPosValue)) {
+                  if (prevPos) {
+                    nextMap[otherTrack] = prevPos;
+                  } else {
+                    delete nextMap[otherTrack];
+                  }
+                }
+              }
+              nextMap[trackName] = String(newPosValue);
+            }
+            this.sequencePinMap = nextMap;
+          },
+
+          pinCurrentSequenceOrder() {
+            const nextMap = {};
+            const sorted = this.getSortedTracksForSequenceModal();
+            sorted.forEach((t, idx) => {
+              const curr = this.getTrackCurrentNumber(t);
+              nextMap[t.name] = String(curr || idx + 1);
+            });
+            this.sequencePinMap = nextMap;
+          },
+
+          resetSequencePins() {
+            this.sequencePinMap = {};
+          },
+
+          runGlobalSequence() {
+            if (!this.isReadyToProcess()) {
+              this.log('Both Input Folder and Output Folder must be specified before sequencing.', 'error');
+              return;
+            }
+            this.showSequenceModal = true;
+          },
+
+          async executeSequenceFromModal() {
             if (!this.isReadyToProcess()) {
               this.log('Both Input Folder and Output Folder must be specified before sequencing.', 'error');
               return;
             }
 
-            this.log(`Starting Final Album Sequence for ${this.outputFolder}...`);
+            const pinnedTracks = {};
+            for (const [trackName, posStr] of Object.entries(this.sequencePinMap)) {
+              const p = parseInt(posStr, 10);
+              if (p > 0) {
+                pinnedTracks[p] = trackName;
+              }
+            }
+
+            this.showSequenceModal = false;
+            const pinCount = Object.keys(pinnedTracks).length;
+            this.log(
+              `Starting Album Sequence for ${this.outputFolder} (Model: ${this.sequenceArcModel}, Pinned: ${pinCount} tracks)...`
+            );
+
             // Extract versionFolder name from outputFolder if it's inside albumRoot
             let verFolder = 'mastered_versions';
             if (this.outputFolder && this.albumRoot && this.outputFolder.startsWith(this.albumRoot)) {
               verFolder = this.outputFolder.substring(this.albumRoot.length).replace(/^[\\/]+/, '');
             }
-            await this.executeAction('/api/sequence', {
+            const res = await this.executeAction('/api/sequence', {
               targetPath: this.albumRoot,
+              arcModel: this.sequenceArcModel,
+              artist: this.sequenceArtist || 'SinnTaucher',
+              year: this.sequenceYear || '2026',
               applyRenumbering: true,
-              versionFolder: verFolder
+              versionFolder: verFolder,
+              pinnedTracks
             });
+            await this.scanFolder();
+            if (res && res.status === 'success') {
+              this.log(
+                `✔ Album Sequencing complete (${res.tracksCount} tracks tagged as '${res.artist}', M3U & TRACKLIST.md updated)!`,
+                'success'
+              );
+            }
           }
         };
       }

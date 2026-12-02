@@ -1,4 +1,4 @@
-﻿import * as fs from 'fs';
+import * as fs from 'fs';
 import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,7 +51,7 @@ export function runCommand(cmd, args) {
 
 export async function embedStudioMetadata(filePath, meta = {}) {
   const ffmpegBin = findLocalFfmpeg();
-  const artist = meta.artist || 'Unknown Artist';
+  const artist = meta.artist || 'SinnTaucher';
   const album = meta.album || 'Unknown Album';
   const title = meta.title || path.basename(filePath, path.extname(filePath)).replace(/^\d+[\s_-]*/, '');
   const trackStr = meta.trackNum ? `${meta.trackNum}/${meta.totalTracks || meta.trackNum}` : undefined;

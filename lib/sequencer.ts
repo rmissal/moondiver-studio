@@ -58,7 +58,7 @@ function getPartNumber(title) {
 }
 
 // Sequence album tracks according to the chosen dramatic arc model
-export function sequenceAlbumTracks(tracks, model = 'cinematic_journey') {
+export function sequenceAlbumTracks(tracks, model = 'cinematic_journey', pinnedTracks: Record<number, string> = {}) {
   const enriched = tracks.map(t => {
     const cleanTitle = path.basename(t.file, path.extname(t.file)).replace(/^\d+[\s_-]*/, '');
     const energy = calculateTrackEnergy({ ...t, file: cleanTitle });
@@ -115,63 +115,85 @@ export function sequenceAlbumTracks(tracks, model = 'cinematic_journey') {
   const sequenced = new Array(n);
   const minSeparation = Math.max(3, Math.floor(n / 3)); // Strong separation between two versions of the same song
 
+  // 0. Apply user-pinned track positions first (1-based index -> track title)
+  if (pinnedTracks && typeof pinnedTracks === 'object') {
+    for (const [posStr, pinnedTitle] of Object.entries(pinnedTracks)) {
+      const slot = parseInt(posStr, 10) - 1;
+      if (slot >= 0 && slot < n && pinnedTitle) {
+        const targetLower = String(pinnedTitle).trim().toLowerCase();
+        const pinnedIdx = unassigned.findIndex(
+          t => t.cleanTitle.trim().toLowerCase() === targetLower || t.originalCleanTitle === targetLower
+        );
+        if (pinnedIdx !== -1) {
+          sequenced[slot] = unassigned.splice(pinnedIdx, 1)[0];
+        }
+      }
+    }
+  }
+
   // Helper: check if track `t` has an earlier version (Part I / Original) that hasn't been placed yet
   const hasEarlierVersionInPool = (t, pool) =>
     t.partNum > 1 && pool.some(u => u !== t && u.family === t.family && u.partNum < t.partNum);
 
   // 1. Assign Opener (Slot 0) - Never pick a Part II / Live / Remix as opener if original exists!
-  let openerIdx = unassigned.findIndex(
-    t => /intro|prologue|dawn|start|prelude|journey/i.test(t.cleanTitle) && !hasEarlierVersionInPool(t, unassigned)
-  );
-  if (openerIdx === -1) {
-    openerIdx = 0;
-    let bestDiff = 999999;
-    unassigned.forEach((t, idx) => {
-      let diff = Math.abs(t.energyScore - idealCurve[0]);
-      if (hasEarlierVersionInPool(t, unassigned)) diff += 10000;
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        openerIdx = idx;
-      }
-    });
+  if (!sequenced[0] && unassigned.length > 0) {
+    let openerIdx = unassigned.findIndex(
+      t => /intro|prologue|dawn|start|prelude|journey/i.test(t.cleanTitle) && !hasEarlierVersionInPool(t, unassigned)
+    );
+    if (openerIdx === -1) {
+      openerIdx = 0;
+      let bestDiff = 999999;
+      unassigned.forEach((t, idx) => {
+        let diff = Math.abs(t.energyScore - idealCurve[0]);
+        if (hasEarlierVersionInPool(t, unassigned)) diff += 10000;
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          openerIdx = idx;
+        }
+      });
+    }
+    sequenced[0] = unassigned.splice(openerIdx, 1)[0];
   }
-  sequenced[0] = unassigned.splice(openerIdx, 1)[0];
 
   // 2. Assign Closer (Slot n-1) - Never pick an Original (Part I) as closer if its Live/Remix (Part II) is still in the pool!
   // Otherwise Part I is at the very end of the album and Part II is forced before it!
   const hasLaterVersionInPool = (t, pool) => pool.some(u => u !== t && u.family === t.family && u.partNum > t.partNum);
 
-  let closerIdx = unassigned.findIndex(
-    t =>
-      /chill|tranquility|outro|epilogue|peace|zen|silence/i.test(t.cleanTitle) &&
-      !hasLaterVersionInPool(t, unassigned) &&
-      sequenced[0]?.family !== t.family
-  );
-  if (closerIdx === -1) {
-    closerIdx = 0;
-    let bestDiff = 999999;
-    unassigned.forEach((t, idx) => {
-      let diff = Math.abs(t.energyScore - idealCurve[n - 1]);
-      if (hasLaterVersionInPool(t, unassigned)) diff += 10000;
-      if (sequenced[0] && sequenced[0].family === t.family && n - 1 < minSeparation) diff += 5000;
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        closerIdx = idx;
-      }
-    });
+  if (!sequenced[n - 1] && unassigned.length > 0) {
+    let closerIdx = unassigned.findIndex(
+      t =>
+        /chill|tranquility|outro|epilogue|peace|zen|silence/i.test(t.cleanTitle) &&
+        !hasLaterVersionInPool(t, unassigned) &&
+        sequenced[0]?.family !== t.family
+    );
+    if (closerIdx === -1) {
+      closerIdx = 0;
+      let bestDiff = 999999;
+      unassigned.forEach((t, idx) => {
+        let diff = Math.abs(t.energyScore - idealCurve[n - 1]);
+        if (hasLaterVersionInPool(t, unassigned)) diff += 10000;
+        if (sequenced[0] && sequenced[0].family === t.family && n - 1 < minSeparation) diff += 5000;
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          closerIdx = idx;
+        }
+      });
+    }
+    sequenced[n - 1] = unassigned.splice(closerIdx, 1)[0];
   }
-  sequenced[n - 1] = unassigned.splice(closerIdx, 1)[0];
 
   // 3. Assign Grand Climax (Slot around 70-75% index)
   const climaxSlot = Math.min(n - 3, Math.max(1, Math.round(n * 0.72)));
-  const climaxIdx = unassigned.findIndex(
-    t =>
-      /climax|epic|hope|echoes|summit/i.test(t.cleanTitle) &&
-      !hasEarlierVersionInPool(t, unassigned) &&
-      (!sequenced[n - 1] || sequenced[n - 1].family !== t.family || n - 1 - climaxSlot >= minSeparation)
-  );
-  if (climaxIdx !== -1) {
-    sequenced[climaxSlot] = unassigned.splice(climaxIdx, 1)[0];
+  if (!sequenced[climaxSlot] && unassigned.length > 0) {
+    const climaxIdx = unassigned.findIndex(
+      t =>
+        /climax|epic|hope|echoes|summit/i.test(t.cleanTitle) &&
+        !hasEarlierVersionInPool(t, unassigned) &&
+        (!sequenced[n - 1] || sequenced[n - 1].family !== t.family || n - 1 - climaxSlot >= minSeparation)
+    );
+    if (climaxIdx !== -1) {
+      sequenced[climaxSlot] = unassigned.splice(climaxIdx, 1)[0];
+    }
   }
 
   // 4. Fill remaining slots with thematic spacing and chronological sequel ordering
@@ -268,19 +290,36 @@ export function sequenceAlbumTracks(tracks, model = 'cinematic_journey') {
 }
 
 // Full Sequencing Workflow (Renumbering, Metadata, Playlists, TRACKLIST.md)
-export async function sequenceAlbum(targetPath, options = {}) {
+export async function sequenceAlbum(targetPath, options: any = {}) {
   const {
     arcModel = 'cinematic_journey',
     applyRenumbering = false,
     generatePlaylist = true,
     generateMarkdown = true,
-    artist = 'Unknown Artist',
-    year = '2026'
+    artist = 'SinnTaucher',
+    year = '2026',
+    pinnedTracks = {}
   } = options;
 
   const resolved = path.resolve(targetPath);
 
-  const versionFolder = options.versionFolder || 'mastered_versions';
+  let versionFolder = options.versionFolder || 'mastered_versions';
+  if (!options.versionFolder && !fs.existsSync(path.join(resolved, 'mastered_versions'))) {
+    try {
+      const vDirs = fs
+        .readdirSync(resolved, { withFileTypes: true })
+        .filter(d => d.isDirectory() && /^mastered_versions_v\d+$/i.test(d.name))
+        .map(d => d.name)
+        .sort((a, b) => {
+          const numA = parseInt(a.match(/\d+$/)?.[0] || '0', 10);
+          const numB = parseInt(b.match(/\d+$/)?.[0] || '0', 10);
+          return numB - numA;
+        });
+      if (vDirs.length > 0) {
+        versionFolder = vDirs[0];
+      }
+    } catch {}
+  }
 
   // Locate audio files (prioritize suno_exports as canonical source of album tracks)
   const sunoExports = path.join(resolved, 'suno_exports');
@@ -323,7 +362,7 @@ export async function sequenceAlbum(targetPath, options = {}) {
     analyzedTracks.push(a);
   }
 
-  const sequenced = sequenceAlbumTracks(analyzedTracks, arcModel);
+  const sequenced = sequenceAlbumTracks(analyzedTracks, arcModel, pinnedTracks);
 
   // Total album playtime
   const totalSecs = sequenced.reduce((acc, t) => acc + (t.durationSeconds || 0), 0);
@@ -339,7 +378,8 @@ export async function sequenceAlbum(targetPath, options = {}) {
       const cleanTitle = item.title.trim().toLowerCase();
       const currentWavs = fs.readdirSync(wavDir);
       const match = currentWavs.find(f => {
-        if (!f.toLowerCase().endsWith('.wav')) return false;
+        const lower = f.toLowerCase();
+        if (!lower.endsWith('.wav') || lower.endsWith('.deharsh.wav') || lower.endsWith('.bak.wav')) return false;
         const base = f
           .replace(/^\d+[\s_-]*/, '')
           .replace(/\.wav$/i, '')
@@ -437,6 +477,44 @@ export async function sequenceAlbum(targetPath, options = {}) {
         }
       }
     }
+
+    // Update companion JSON reports with new numbered paths if renumbering is active
+    if (applyRenumbering) {
+      for (const item of sequenced) {
+        const newWavFile = `${item.trackNumber} - ${item.title}.wav`;
+        const newMp3File = `${item.trackNumber} - ${item.title}.mp3`;
+        const newWavPath = path.join(wavDir, newWavFile);
+        const newMp3Path = path.join(mp3Dir, newMp3File);
+        const jsonTargets = [path.join(wavDir, `${item.title}.json`), path.join(reportsDir, `${item.title}.json`)];
+        for (const jt of jsonTargets) {
+          if (fs.existsSync(jt)) {
+            try {
+              const data = JSON.parse(fs.readFileSync(jt, 'utf8'));
+              let changed = false;
+              if (data.masterFile && data.masterFile !== newWavPath) {
+                data.masterFile = newWavPath;
+                changed = true;
+              }
+              if (data.outputWav && data.outputWav !== newWavPath) {
+                data.outputWav = newWavPath;
+                changed = true;
+              }
+              if (data.outputMp3 && data.outputMp3 !== newMp3Path) {
+                data.outputMp3 = newMp3Path;
+                changed = true;
+              }
+              if (data.mp3FileName && data.mp3FileName !== newMp3File) {
+                data.mp3FileName = newMp3File;
+                changed = true;
+              }
+              if (changed) {
+                fs.writeFileSync(jt, JSON.stringify(data, null, 2), 'utf8');
+              }
+            } catch {}
+          }
+        }
+      }
+    }
   }
 
   // 2. Re-audit the finalized 24-bit mastered WAV files for exact Apple Music score
@@ -445,7 +523,8 @@ export async function sequenceAlbum(targetPath, options = {}) {
     for (const item of sequenced) {
       const cleanTitle = item.title.trim().toLowerCase();
       const match = currentWavs.find(f => {
-        if (!f.toLowerCase().endsWith('.wav')) return false;
+        const lower = f.toLowerCase();
+        if (!lower.endsWith('.wav') || lower.endsWith('.deharsh.wav') || lower.endsWith('.bak.wav')) return false;
         const base = f
           .replace(/^\d+[\s_-]*/, '')
           .replace(/\.wav$/i, '')
