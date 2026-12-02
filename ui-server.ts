@@ -8,6 +8,7 @@ import { sequenceAlbum } from './lib/sequencer';
 import { mixStems } from './lib/mixer';
 import { PRESETS } from './lib/presets';
 import { analyzeFile } from './lib/analyzer';
+import { generateGuitarSheetForFile } from './lib/guitar_sheet';
 import { spawn, exec } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -505,8 +506,15 @@ app.post('/api/master', async (req, res) => {
 // API: Sequence Album
 app.post('/api/sequence', async (req, res) => {
   try {
-    const { targetPath, arcModel, applyRenumbering, versionFolder } = req.body;
-    const result = await sequenceAlbum(targetPath, { arcModel, applyRenumbering, versionFolder });
+    const { targetPath, arcModel, applyRenumbering, versionFolder, pinnedTracks, artist, year } = req.body;
+    const result = await sequenceAlbum(targetPath, {
+      arcModel,
+      applyRenumbering,
+      versionFolder,
+      pinnedTracks,
+      artist,
+      year
+    });
     res.json(result);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -820,6 +828,43 @@ app.post('/api/deharsh-vocals', (req, res) => {
       });
     }
   });
+});
+
+// API: Generate Printable Guitar Chord + Lyrics Markdown Sheet
+app.post('/api/guitar-sheet', async (req, res) => {
+  const {
+    targetFile,
+    capo,
+    format = 'chords_over_lyrics',
+    simplifyChords = true,
+    customLyrics = '',
+    language = 'auto',
+    whisperModel = 'large-v3-turbo',
+    artist = 'SinnTaucher',
+    title,
+    forceRefresh = false
+  } = req.body || {};
+
+  if (!targetFile || !fs.existsSync(targetFile)) {
+    return res.status(400).json({ error: 'Valid targetFile is required' });
+  }
+
+  try {
+    const result = await generateGuitarSheetForFile(targetFile, {
+      capo: capo !== undefined && capo !== null && capo !== '' ? Number(capo) : undefined,
+      format,
+      simplifyChords: simplifyChords !== false,
+      customLyrics: typeof customLyrics === 'string' && customLyrics.trim() ? customLyrics : undefined,
+      language,
+      whisperModel,
+      artist,
+      title,
+      forceRefresh: Boolean(forceRefresh)
+    });
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to generate guitar sheet' });
+  }
 });
 
 app.listen(PORT, () => {

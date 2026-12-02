@@ -10,6 +10,7 @@ import { masterAudio } from './lib/masterer';
 import { sequenceAlbum } from './lib/sequencer';
 import { upscaleCoverArt } from './lib/cover_art';
 import { mixStems } from './lib/mixer';
+import { generateGuitarSheet } from './lib/guitar_sheet';
 
 const TOOLS = [
   {
@@ -62,11 +63,16 @@ const TOOLS = [
         },
         artist: {
           type: 'string',
-          description: 'Artist name for metadata tagging.'
+          description: 'Artist name for metadata tagging (default: "SinnTaucher").'
         },
         year: {
           type: 'string',
           description: 'Release year (default: "2026").'
+        },
+        pinnedTracks: {
+          type: 'object',
+          description:
+            'Optional map of 1-based track numbers to track titles to pin specific songs at fixed positions (e.g. { "1": "Adrift", "8": "Dance of the Elements" }).'
         }
       },
       required: ['targetPath']
@@ -217,6 +223,71 @@ const TOOLS = [
       type: 'object',
       properties: {}
     }
+  },
+  {
+    name: 'generate_guitar_sheet',
+    description:
+      'Automatically detects beat-synchronous guitar chords, optimal capo, and word-level sung lyrics (via Whisper + optional Demucs vocal stem), aligns chords above lyrics, and writes a printable Markdown guitar sheet (.md). Supports a single audio file or a directory of tracks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        targetPath: {
+          type: 'string',
+          description: 'Absolute or relative path to an audio file (.wav, .mp3, .flac) or directory of tracks.'
+        },
+        capo: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 11,
+          description:
+            'Optional capo fret (0-11). Omit to automatically select the easiest playable guitar capo (frets 0-7 maximizing open campfire chords).'
+        },
+        simplifyChords: {
+          type: 'boolean',
+          description:
+            'Simplify detected jazz/sus/add9 extensions into easy-to-play major/minor campfire triads and filter out brief chromatic vocal-slide artifacts (default: true).'
+        },
+        format: {
+          type: 'string',
+          enum: ['chords_over_lyrics', 'chordpro'],
+          description:
+            'Output layout style: "chords_over_lyrics" (classic monospaced print sheet, default) or "chordpro" ([Am]inline).'
+        },
+        language: {
+          type: 'string',
+          description: 'Optional ISO language code for lyrics transcription (e.g. "de", "en"). Defaults to "auto".'
+        },
+        whisperModel: {
+          type: 'string',
+          enum: ['tiny', 'base', 'small', 'medium', 'large-v3-turbo', 'large-v3'],
+          description: 'Whisper model size for lyrics transcription (default: "large-v3-turbo").'
+        },
+        customLyrics: {
+          type: 'string',
+          description:
+            'Optional verbatim Suno lyrics (may include [Verse], [Chorus], [Bridge] tags). Snapped automatically onto Whisper word timestamps for 100% accurate lyrics + chord alignment.'
+        },
+        artist: {
+          type: 'string',
+          description: 'Artist name for the sheet header (default: "SinnTaucher").'
+        },
+        title: {
+          type: 'string',
+          description: 'Optional override for song title (single-file mode).'
+        },
+        outputPath: {
+          type: 'string',
+          description:
+            'Optional destination .md file path (single file) or directory (batch mode). Defaults to <album>/guitar_sheets/<Track>.md.'
+        },
+        forceRefresh: {
+          type: 'boolean',
+          description:
+            'Re-run chord detection and lyrics transcription even if cached JSON files exist (default: false).'
+        }
+      },
+      required: ['targetPath']
+    }
   }
 ];
 
@@ -278,6 +349,13 @@ async function handleToolCall(name, args) {
     case 'list_mastering_presets': {
       return {
         content: [{ type: 'text', text: JSON.stringify(PRESETS, null, 2) }]
+      };
+    }
+
+    case 'generate_guitar_sheet': {
+      const result = await generateGuitarSheet(args.targetPath, args);
+      return {
+        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }]
       };
     }
 
