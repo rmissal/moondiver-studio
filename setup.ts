@@ -9,7 +9,7 @@ console.log('=======================================================\n');
 
 try {
   // 1. Install Node Dependencies
-  console.log('\x1b[33m[1/3] Installing Node.js dependencies...\x1b[0m');
+  console.log('\x1b[33m[1/4] Installing Node.js dependencies...\x1b[0m');
   execSync('npm install', { stdio: 'inherit' });
   console.log('\x1b[32m✅ Node.js modules installed.\x1b[0m\n');
 
@@ -30,8 +30,8 @@ try {
     }
   }
 
-  // 3. Install PyTorch & Demucs
-  console.log(`\x1b[33m[2/3] Installing PyTorch & Demucs via ${pyCmd}...\x1b[0m`);
+  // 3. Install PyTorch, Demucs, Chord Detection, De-Harsh DSP & Faster-Whisper
+  console.log(`\x1b[33m[2/4] Installing PyTorch, Demucs, DSP & Whisper libraries via ${pyCmd}...\x1b[0m`);
   console.log('\x1b[90mThis may take a few minutes depending on your internet connection...\x1b[0m');
 
   if (isWin) {
@@ -45,12 +45,22 @@ try {
     execSync(`${pyCmd} -m pip install torch torchvision torchaudio`, { stdio: 'inherit' });
   }
 
-  // Install Demucs universally
-  execSync(`${pyCmd} -m pip install demucs`, { stdio: 'inherit' });
-  console.log('\x1b[32m✅ AI stem separation libraries installed.\x1b[0m\n');
+  // Install Demucs, Chord Detector (librosa/scipy/numpy), Vocal De-Harsh (soundfile/lameenc), and Lyrics Transcriber (faster-whisper)
+  execSync(`${pyCmd} -m pip install -r requirements.txt`, { stdio: 'inherit' });
+  console.log(
+    '\x1b[32m✅ AI stem separation, chord detection, vocal de-harsh, and Whisper lyrics libraries installed.\x1b[0m\n'
+  );
 
-  // 4. Smart App Control Bypass (Windows Only)
-  console.log('\x1b[33m[3/3] Configuring system security...\x1b[0m');
+  // 4. Verify Python Modules
+  console.log('\x1b[33m[3/4] Verifying installed Python DSP & AI modules...\x1b[0m');
+  execSync(
+    `${pyCmd} -c "import torch, demucs, librosa, scipy, numpy, soundfile, lameenc, faster_whisper; print('PyTorch CUDA available:', torch.cuda.is_available())"`,
+    { stdio: 'inherit' }
+  );
+  console.log('\x1b[32m✅ All Python dependencies verified.\x1b[0m\n');
+
+  // 5. Smart App Control Bypass (Windows Only)
+  console.log('\x1b[33m[4/4] Configuring system security...\x1b[0m');
   if (isWin) {
     console.log("\x1b[90mRemoving 'Mark of the Web' for Windows 11 Smart App Control...\x1b[0m");
     const sitePackages = execSync(`${pyCmd} -c "import site; print(site.getusersitepackages())"`).toString().trim();

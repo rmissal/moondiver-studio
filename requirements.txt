@@ -1,0 +1,9 @@
+# Moondiver Studio Python Dependencies (AI Stems, Spectral De-Harsh, Chord Detection, Whisper Lyrics)
+# Note: PyTorch (torch, torchvision, torchaudio) is installed first by setup.ts with platform-specific CUDA/MPS support.
+demucs
+librosa
+scipy
+numpy
+soundfile
+lameenc
+faster-whisper

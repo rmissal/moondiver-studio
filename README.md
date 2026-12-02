@@ -9,7 +9,7 @@
 
 A professional, standalone audio mastering suite with a local web dashboard (`localhost:3000`) and native Model Context Protocol (MCP) integration for **Google Antigravity**.
 
-Allows automated mastering of individual audio files or entire album project directories using tailored studio mastering profiles (New Age, Ambient, Instrumental, Cinematic, Rock, Pop, etc.), computing dramatic tension curves and track sequencing, AI-powered stem separation (Demucs) with automatic stem mixing, and artwork upscaling.
+Allows automated mastering of individual audio files or entire album project directories using tailored studio mastering profiles (New Age, Ambient, Instrumental, Cinematic, Rock, Pop, etc.), computing dramatic tension curves and track sequencing, AI-powered stem separation (Demucs) with automatic stem mixing, spectral vocal de-harshing, **auto guitar chord + lyrics Markdown sheet generation** (with optimal Capo & Whisper GPU transcription), and artwork upscaling.
 
 ---
 
@@ -20,14 +20,14 @@ Allows automated mastering of individual audio files or entire album project dir
 Before installing Moondiver Studio, ensure you have the following system dependencies installed:
 
 - **Node.js** (v18 or higher)
-- **Python 3.10+** (Required for AI Demucs Stem Separation)
+- **Python 3.10+** (Required for Demucs stem separation, 36-bin Viterbi chord detection, spectral vocal de-harshing, and `faster-whisper` GPU/CPU lyrics transcription)
 - **FFmpeg & FFprobe** (Required for Audio Mastering & Processing)
   - **Windows:** Download a static build from [Gyan.dev](https://www.gyan.dev/ffmpeg/builds/) or [BtbN](https://github.com/BtbN/FFmpeg-Builds/releases). Extract the `.zip` and place the `ffmpeg.exe` and `ffprobe.exe` files into the `ffmpeg/bin/` folder inside this repository.
   - **macOS/Linux:** Install globally via `brew install ffmpeg` or `sudo apt install ffmpeg`.
 
 ### 2. Clone & Setup
 
-Moondiver Studio includes an automated bootstrap script (`setup.ts`) that will install all Node.js modules, detect your Python environment, install CUDA-accelerated PyTorch (on Windows), and set up the Meta Demucs AI separation libraries.
+Moondiver Studio includes an automated bootstrap script (`setup.ts`) that installs all Node.js modules, detects your Python environment, installs CUDA-accelerated PyTorch (on Windows), installs all Python AI/DSP libraries from `requirements.txt` (`demucs`, `librosa`, `scipy`, `numpy`, `soundfile`, `lameenc`, `faster-whisper`), and verifies every module.
 
 ```bash
 git clone https://github.com/rmissal/moondiver-studio.git
@@ -85,6 +85,10 @@ AI/Lanczos-enhanced upscaling of album cover artwork to lossless high-resolution
 ### 6. `list_mastering_presets`
 
 Returns all available mastering sound profiles and their DSP filter parameters.
+
+### 7. `generate_guitar_sheet`
+
+Automatically detects beat-synchronous guitar chords (high-res 36-bin Bass+Harmony CQT with Viterbi HMM decoding), computes the easiest playable Capo (`0–7`), transcribes word-level sung lyrics via `faster-whisper` (`large-v3-turbo` on GPU/CPU, preferring Demucs vocal stems when available), optionally aligns verbatim Suno lyrics (`customLyrics`), and writes a printable Markdown guitar sheet (`.md`) in `chords_over_lyrics` or `chordpro` format (single track or batch directory).
 
 ---
 
