@@ -100,19 +100,43 @@ def transcribe_lyrics(audio_file, model_size="large-v3-turbo", language=None):
     lang_arg = None if (not language or language.lower() == "auto") else language.lower()
 
     def run_transcribe(mdl):
+        # NOTE: Do NOT enable Silero vad_filter on music mixes — Silero VAD is trained on clean speech
+        # and aggressively drops sung vocals whenever drums/guitars enter (truncating 80%+ of rock/indie songs).
+        # Instead, rely on Whisper's built-in no_speech/compression/logprob thresholds + hallucination filter.
+        hallucination_phrases = {
+            "thank you",
+            "thank you.",
+            "thanks for watching",
+            "thanks for watching.",
+            "thank you for watching",
+            "thank you for watching.",
+            "subscribe",
+            "subtitles by",
+            "amara.org",
+            "vielen dank fürs zuschauen",
+            "vielen dank fürs zuschauen.",
+        }
         segs_gen, info = mdl.transcribe(
             audio_16k,
             language=lang_arg,
             word_timestamps=True,
-            vad_filter=True,
-            vad_parameters={"min_silence_duration_ms": 400},
+            vad_filter=False,
             condition_on_previous_text=False,
+            no_speech_threshold=0.75,
+            compression_ratio_threshold=2.2,
+            log_prob_threshold=-1.0,
             beam_size=5,
         )
         segments_out = []
         for seg in segs_gen:
             text = (seg.text or "").strip()
             if not text:
+                continue
+            low = text.lower()
+            no_speech = float(getattr(seg, "no_speech_prob", 0.0) or 0.0)
+            if no_speech > 0.72 and (low in hallucination_phrases or len(low) <= 4):
+                continue
+            if any(h in low for h in ("subtitles by", "amara.org", "thanks for watching", "thank you for watching")):
                 continue
             words_out = []
             if seg.words:
